@@ -1166,9 +1166,9 @@ input[type="file"] { display:none; }
                     <div class="food-shop-header">
                         <div>
                             <h3><i class="fas fa-store"></i> เลือกร้านอาหารและอาหารว่าง</h3>
-                            <p>เลือกร้านก่อนแนบไฟล์รายการอาหาร ระบบจำกัด 3 โควต้า/วัน/ร้าน</p>
+                            <p>เลือกร้านก่อนแนบไฟล์รายการอาหาร ระบบจำกัด <span class="quotaPerDayText">3</span> โควต้า/วัน/ร้าน</p>
                         </div>
-                        <span class="quota-badge"><i class="fas fa-ticket-alt"></i> 3 โควต้า/วัน</span>
+                        <span class="quota-badge"><i class="fas fa-ticket-alt"></i> <span class="quotaPerDayText">3</span> โควต้า/วัน</span>
                     </div>
 
                     <div class="shop-grid">
@@ -1181,14 +1181,7 @@ input[type="file"] { display:none; }
                                 </div>
                             </div>
 
-                            <label class="shop-option" data-shop-option="foodShop1">
-                                <input type="radio" name="foodShop" value="ห้องอาหารศรีพรรณ" onchange="onShopSelectionChange()">
-                                <span>ห้องอาหารศรีพรรณ<small id="foodShop1Quota">รอตรวจสอบ</small></span>
-                            </label>
-                            <label class="shop-option" data-shop-option="foodShop2">
-                                <input type="radio" name="foodShop" value="ร้านดาวแคทเทอริ่ง" onchange="onShopSelectionChange()">
-                                <span>ร้านดาวแคทเทอริ่ง<small id="foodShop2Quota">รอตรวจสอบ</small></span>
-                            </label>
+                            <div id="foodShopOptions"></div>
                             <label class="shop-option">
                                 <input type="radio" name="foodShop" value="อื่นๆ" onchange="onShopSelectionChange()">
                                 <span>อื่นๆ <small>ระบุชื่อร้านเอง</small></span>
@@ -1205,14 +1198,7 @@ input[type="file"] { display:none; }
                                 </div>
                             </div>
 
-                            <label class="shop-option" data-shop-option="snackShop1">
-                                <input type="radio" name="snackShop" value="ร้านต้นรัก Coffee Break" onchange="onShopSelectionChange()">
-                                <span>ร้านต้นรัก Coffee Break<small id="snackShop1Quota">รอตรวจสอบ</small></span>
-                            </label>
-                            <label class="shop-option" data-shop-option="snackShop2">
-                                <input type="radio" name="snackShop" value="ร้านตั๊กกี้เบเกอรี่" onchange="onShopSelectionChange()">
-                                <span>ร้านตั๊กกี้เบเกอรี่<small id="snackShop2Quota">รอตรวจสอบ</small></span>
-                            </label>
+                            <div id="snackShopOptions"></div>
                             <label class="shop-option">
                                 <input type="radio" name="snackShop" value="อื่นๆ" onchange="onShopSelectionChange()">
                                 <span>อื่นๆ <small>ระบุชื่อร้านเอง</small></span>
@@ -1321,6 +1307,7 @@ let vipCanBook = 0;
 let currentFoodBooking = '';
 
 async function init() {
+    shopListPromise = loadShopList();
     userId = sessionStorage.getItem('userId') || '';
     if (userId) {
         loadApprovedBookings();
@@ -1351,6 +1338,54 @@ async function init() {
         // Fallback: redirect index ถ้า LIFF ล้มเหลว
         window.location.href = 'index.html';
     }
+}
+
+let shopListPromise = null;
+
+// ดึงรายชื่อร้านจาก code.gs (FOOD_SHOPS / SNACK_SHOPS) — แก้รายชื่อที่ฝั่ง code.gs ที่เดียว
+async function loadShopList() {
+    try {
+        const res  = await fetch(`${GAS_WEB_APP_URL}?action=getFoodShops`);
+        const data = await res.json();
+        if (!data || !data.success) throw new Error('getFoodShops failed');
+        renderShopOptions('foodShop',  'foodShopOptions',  data.foodShops  || []);
+        renderShopOptions('snackShop', 'snackShopOptions', data.snackShops || []);
+        document.querySelectorAll('.quotaPerDayText').forEach(el => el.textContent = data.quotaPerDay || 3);
+    } catch (err) {
+        console.error('loadShopList error:', err);
+        ['foodShopOptions', 'snackShopOptions'].forEach(id => {
+            const box = document.getElementById(id);
+            if (box) box.innerHTML = '<div class="room-info-text" style="margin-bottom:10px;color:var(--danger);">โหลดรายชื่อร้านไม่สำเร็จ กรุณารีเฟรชหน้า (หรือเลือก "อื่นๆ" เพื่อระบุชื่อร้านเอง)</div>';
+        });
+    }
+}
+
+function renderShopOptions(name, containerId, shops) {
+    const box = document.getElementById(containerId);
+    if (!box) return;
+    box.textContent = '';
+    shops.forEach((shop, i) => {
+        const label = document.createElement('label');
+        label.className = 'shop-option';
+        label.setAttribute('data-shop-option', name + (i + 1));
+
+        const input = document.createElement('input');
+        input.type = 'radio';
+        input.name = name;
+        input.value = shop;
+        input.addEventListener('change', onShopSelectionChange);
+
+        const span  = document.createElement('span');
+        span.appendChild(document.createTextNode(shop));
+        const small = document.createElement('small');
+        small.id = name + (i + 1) + 'Quota';
+        small.textContent = 'รอตรวจสอบ';
+        span.appendChild(small);
+
+        label.appendChild(input);
+        label.appendChild(span);
+        box.appendChild(label);
+    });
 }
 
 async function loadApprovedBookings() {
@@ -1624,7 +1659,8 @@ async function fetchQuotaForShop(type, shop, elementId) {
     }
 }
 
-function refreshFoodShopQuota() {
+async function refreshFoodShopQuota() {
+    if (shopListPromise) await shopListPromise;
     if (!selectedBooking || currentFoodBooking !== 'ต้องการ') return;
     document.querySelectorAll('.shop-option[data-shop-option^="foodShop"]').forEach(option => {
         const radio = option.querySelector('input[type="radio"][name="foodShop"]');
